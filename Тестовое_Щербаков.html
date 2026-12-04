@@ -192,6 +192,16 @@ table.t td.flag{color:var(--warn)}
 .st-m{display:none}
 html:not(.js) .mbar button{visibility:hidden}
 @media (max-width:600px){.st-m{display:block}.st-d{display:none}}
+/* подсказки при вводе */
+.ask{position:relative}
+.sug-list{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:6;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(20,22,31,.14);padding:6px;margin:0;list-style:none;display:none;text-align:left}
+.sug-list.up{top:auto;bottom:calc(100% + 6px)}
+.sug-list.open{display:block}
+.sug-list li{padding:10px 12px;border-radius:8px;font-size:15px;cursor:pointer;line-height:1.35}
+.sug-list li.on,.sug-list li:hover{background:var(--accent-soft)}
+.sug-list mark{background:none;color:var(--accent);font-weight:650}
+.sug-list .sug-h{font-size:12px;color:var(--muted);padding:6px 12px 4px;cursor:default}
+.sug-list .sug-h:hover{background:none}
 /* выгрузка в PDF через печать браузера: только отчёт */
 .print-head{display:none}
 .print-calc{display:none}
@@ -235,7 +245,7 @@ html:not(.js) .mbar button{visibility:hidden}
 </header>
 
 <div id="protoBlock"><h2 class="sec-title" id="proto">1. Прототип</h2>
-<p class="hint">На компьютере прототип рассчитан на ширину 1440 px, на телефоне и планшете перестраивается в мобильную версию. Задайте вопрос из подсказок или своими словами. В ответе нажмите «Откуда это», чтобы увидеть данные под выводом. Уточнения-подсказки есть у вопросов 1–3, сохранить ответ можно кнопкой «Сохранить как отчёт».</p>
+<p class="hint">На компьютере прототип рассчитан на ширину 1440 px, на телефоне и планшете перестраивается в мобильную версию. Задайте вопрос из подсказок или своими словами — при вводе появятся подходящие готовые вопросы. В ответе нажмите «Откуда это», чтобы увидеть данные под выводом. Уточнения-подсказки есть у вопросов 1–3, сохранить ответ можно кнопкой «Сохранить как отчёт».</p>
 
 <div class="app-wrap"><div class="app" id="app">
   <div class="mbar">
@@ -292,7 +302,7 @@ html:not(.js) .mbar button{visibility:hidden}
 <div>
 <h3>Экраны</h3>
 <ol>
-<li><b>Главная.</b> Поле вопроса, 5 подсказок, слева «Мои отчёты» и «Типовые отчёты».</li>
+<li><b>Главная.</b> Поле вопроса с подсказками при вводе, 5 готовых вопросов, слева «Мои отчёты» и «Типовые отчёты».</li>
 <li><b>Ответ.</b> Вопрос → краткий ответ (2–3 предложения) → предупреждения о данных → ключевые показатели (до 4) → график → выводы, у каждого кнопка «Откуда это» → уточнения. Справа: «Сохранить как отчёт», параметры данных.</li>
 <li><b>Источник вывода</b> (боковая панель). Формулировка вывода, формула, ячейки исходной таблицы с подсветкой, дата обновления каждой компании, допущения.</li>
 <li><b>Сохранение</b> (окно). Название, автообновление, доступ.</li>
@@ -484,6 +494,40 @@ A.q5={q:'Есть ли у нас контрагенты, от которых з�
   return res;}};
 
 var ORDER=['q1','q2','q3','q4','q5'];
+// подсказки при вводе: готовые вопросы и их частые формулировки
+var PHR=[
+ {k:'q1',t:A.q1.q},{k:'q1',t:'Почему налоги уплачены не в срок'},{k:'q1',t:'Где мы теряем деньги'},
+ {k:'q2',t:A.q2.q},{k:'q2',t:'У какой компании выросли налоги'},
+ {k:'q3',t:A.q3.q},{k:'q3',t:'Как изменилась выручка по компаниям'},
+ {k:'q4',t:A.q4.q},{k:'q4',t:'Какие штрафы и пени мы заплатили'},
+ {k:'q5',t:A.q5.q},{k:'q5',t:'Кто из покупателей должен нам больше всех'},{k:'q5',t:'Насколько мы зависим от «Меридиана»'}];
+function esc(t){return t.replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function stems(q){return q.toLowerCase().replace(/ё/g,'е').split(/[^a-zа-я0-9]+/).filter(function(w){return w.length>1}).map(function(w){return w.length>5?w.slice(0,w.length-2):(w.length>3?w.slice(0,w.length-1):w)})}
+function scoreText(t,st){var low=t.toLowerCase().replace(/ё/g,'е'),n=0;st.forEach(function(s){if(new RegExp('(^|[^a-zа-я0-9])'+s).test(low))n++});return n}
+function mark(t,st){var out=esc(t);st.forEach(function(s){out=out.replace(new RegExp('(^|[^a-zа-яё0-9])('+s.split('').map(function(ch){return ch==='е'?'[её]':ch}).join('')+'[a-zа-яё0-9]*)','gi'),'$1<mark>$2</mark>')});return out}
+function filterItems(items,q){var st=stems(q);if(!st.length)return [];
+ var sc=items.map(function(it){return {it:it,n:scoreText(it.t,st)}}).filter(function(x){return x.n>0});
+ var full=sc.filter(function(x){return x.n===st.length});var res=(full.length?full:sc).sort(function(a,b){return b.n-a.n});
+ var seen={},out=[];res.forEach(function(x){if(!seen[x.it.t]){seen[x.it.t]=1;out.push(x.it)}});return {list:out.slice(0,5),st:st}}
+function suggest(input,getItems,onPick,up,head){
+ var box=document.createElement('ul');box.className='sug-list'+(up?' up':'');box.id=input.id+'Sug';box.setAttribute('role','listbox');input.parentNode.appendChild(box);
+ input.setAttribute('autocomplete','off');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-controls',box.id);
+ var cur=[],act=-1;
+ function close(){box.classList.remove('open');act=-1;input.removeAttribute('aria-activedescendant')}
+ function paint(){Array.prototype.forEach.call(box.querySelectorAll('[data-i]'),function(li){var on=+li.getAttribute('data-i')===act;li.classList.toggle('on',on);if(on)input.setAttribute('aria-activedescendant',li.id)})}
+ function open(){var r=filterItems(getItems(),input.value);cur=r.list||[];act=-1;
+  if(!cur.length){close();return}
+  box.innerHTML=(head?'<li class="sug-h" aria-hidden="true">'+head+'</li>':'')+cur.map(function(it,i){return '<li role="option" id="'+box.id+i+'" data-i="'+i+'">'+mark(it.t,r.st)+'</li>'}).join('');
+  box.classList.add('open');
+  Array.prototype.forEach.call(box.querySelectorAll('[data-i]'),function(li){li.onmousedown=function(e){e.preventDefault()};li.onclick=function(){var it=cur[+li.getAttribute('data-i')];close();onPick(it)}})}
+ input.addEventListener('input',open);
+ input.addEventListener('focus',function(){if(input.value.trim())open()});
+ input.addEventListener('blur',function(){setTimeout(close,120)});
+ input.addEventListener('keydown',function(e){if(!box.classList.contains('open'))return;
+  if(e.key==='ArrowDown'){e.preventDefault();act=(act+1)%cur.length;paint()}
+  else if(e.key==='ArrowUp'){e.preventDefault();act=(act-1+cur.length)%cur.length;paint()}
+  else if(e.key==='Enter'&&act>-1){e.preventDefault();var it=cur[act];close();onPick(it)}
+  else if(e.key==='Escape'){e.stopPropagation();close()}});}
 var COLN={r2:'Выручка II',r3:'Выручка III',rec:'Поступления III',dz2:'ДЗ 30.06',dz3:'ДЗ 30.09',t2:'Налоги II',t3:'Налоги III',paid:'Уплачено в срок',pen:'Пени III'};
 
 // ---------- состояние ----------
@@ -579,10 +623,11 @@ function renderSide(){
 
 function match(t){t=t.toLowerCase();
  if(/контраг|зависят|покупател|меридиан/.test(t))return 'q5';
- if(/пен/.test(t))return 'q4';
+ if(/пен|штраф/.test(t))return 'q4';
  if(/нагрузк/.test(t))return 'q2';
- if(/не хватил|в срок|почему.*налог|налог.*почему|не уплат/.test(t))return 'q1';
+ if(/не хватил|в срок|почему.*налог|налог.*почему|не уплат|теря|деньг/.test(t))return 'q1';
  if(/выручк|сравни/.test(t))return 'q3';
+ if(/налог.*вырос|вырос.*налог/.test(t))return 'q2';
  return null;}
 
 function ask(key,text){st.view='loading';st.loadingText=text||A[key].q;st.hist=[];st.ref='';render();
@@ -590,7 +635,7 @@ function ask(key,text){st.view='loading';st.loadingText=text||A[key].q;st.hist=[
 
 function refine(text){var t=text.toLowerCase(),k=null;
  var q=st.q;
- if(q==='q3'){if(/агро/.test(t))k='agro';else if(/торг|строй|меридиан|торгов/.test(t))k='mer';else if(/без/.test(t))k='';}
+ if(q==='q3'){if(/агро/.test(t)&&!/без|исключ|убер/.test(t))k='agro';else if(/агро/.test(t))k='';else if(/торг|строй|меридиан|торгов/.test(t))k='mer';else if(/без/.test(t))k='';}
  if(q==='q2'){if(/руб|сумм|абсолют/.test(t))k='abs';else if(/без поправ|факт/.test(t))k='raw';else if(/поправ/.test(t))k='';}
  if(q==='q1'){if(/все|всех/.test(t))k='all';else if(/торг|строй/.test(t))k='';}
  if(k===null){toast('Это уточнение пока не поддерживается. Попробуйте варианты-подсказки.');return;}
@@ -623,6 +668,8 @@ document.getElementById('modalSave').onclick=function(){var name=document.getEle
 function bind(){
  Array.prototype.forEach.call(main.querySelectorAll('[data-q]'),function(b){b.onclick=function(){ask(b.getAttribute('data-q'))}});
  var af=document.getElementById('askForm');if(af)af.onsubmit=function(e){e.preventDefault();var t=document.getElementById('askIn').value.trim();if(!t)return;var k=match(t);if(k)ask(k,t);else{st.view='unknown';st.unknownText=t;render();}};
+ var ai=document.getElementById('askIn');if(ai)suggest(ai,function(){return PHR},function(it){ask(it.k,it.t)},false,'Готовые вопросы');
+ var ri=document.getElementById('refIn');if(ri&&st._r&&st._r.chips.length)suggest(ri,function(){return st._r.chips.map(function(c){return {k:c.k,t:c.l}})},function(it){st.hist.push(it.t);st.ref=it.k;render()},true,'Можно уточнить');
  var rf=document.getElementById('refForm');if(rf)rf.onsubmit=function(e){e.preventDefault();var t=document.getElementById('refIn').value.trim();if(t)refine(t)};
  Array.prototype.forEach.call(main.querySelectorAll('[data-ref]'),function(b){b.onclick=function(){st.hist.push(b.textContent);st.ref=b.getAttribute('data-ref');render()}});
  Array.prototype.forEach.call(main.querySelectorAll('[data-src]'),function(b){b.onclick=function(){openSrc(+b.getAttribute('data-src'))}});
